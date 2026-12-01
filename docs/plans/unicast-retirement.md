@@ -1,6 +1,6 @@
 ---
 date: 2026-11-25
-status: proposed — blocked on one network-side entry criterion
+status: direction set 2026-12-01 (multicast-only) — not yet executable, see Direction below
 depends_on: docs/plans/service-c2-and-networking.md (the original "prove then retire" direction)
 related_repo: github.com/rodoyle/waterfall (consumer + deploy manifests)
 owners: sigproc (sender, this document), waterfall (consumer), infra (node/L2, rollout)
@@ -18,6 +18,46 @@ Retirement is **not** the same thing as the `waterfall-service` →
 `orbweaver-service` Service rename documented in `waterfall/deploy/README.md`.
 That rename moves the unicast destination; it keeps unicast. Retirement removes
 it. Do not treat one as evidence for the other.
+
+## Direction set 2026-12-01 (operator)
+
+Capture moves toward **dropping the unicast destination**. Both the channelizer
+and the waterfall consumer are to consume the **multicast** stream, pending any
+remaining network-topology issues. So the additive dual path below is a temporary
+state with an intended end, not a design goal.
+
+What that changes, honestly:
+
+* **Every consumer must be multicast-capable, which on this cluster means
+  `hostNetwork`** (or a routed multicast path that does not exist yet: Multus and
+  Cilium are blocked on the Pi's missing BTF). The channelizer is a plain
+  ClusterIP pod today and therefore *cannot* join the LAN group. Moving it off
+  `rpi-four-2` to an amd64 host does not change that - it only changes which node
+  it fails to join from. This is the tension to resolve deliberately: dropping
+  unicast pushes consumers **toward** host networking at the same time as Decision
+  5 in `service-c2-and-networking.md` wants to move **away** from it.
+* **The wired duplicate must be understood first.** A group consumer on the wire
+  currently counts ~2.0 copies per datagram (see the correction above). The
+  waterfall consumer dedupes by sequence today, so it survives; a channelizer that
+  does not dedupe would double-process every sample. Either the L2 copier is found
+  and removed, or every new consumer must dedupe explicitly.
+* **The channelizer has to be running at all.** It is 0/1 (BUG-2026-12-01-01), so
+  "channelizer consumes multicast" is a plan, not a current fact.
+* **It is worth doing on capacity grounds regardless.** Unicast doubles the
+  sender's egress: infra measured `eth0` transmit at ~131 Mbit/s for an ~8 MB/s
+  stream, and capture's two send counters are identical. Dropping unicast halves
+  that, which moves 10 MS/s from ~655 Mbit/s to ~328 Mbit/s of a 1 Gbit link.
+
+Minimum sequence that cannot strand the chain:
+
+1. Get the channelizer running (arch + startup bug), on a host that can see the
+   group.
+2. Make it join the group and prove it processes the stream - with duplicate
+   dedupe, since the wire still delivers two.
+3. Prove the waterfall consumer is happy on multicast alone (it already joins the
+   group additively; the test is that it stays happy when the unicast copy stops).
+4. Only then remove `vita49_dest_host`/`vita49_dest_port` from the capture config,
+   and measure the sender's egress halving.
 
 ## Entry criteria: do not start until every line passes
 

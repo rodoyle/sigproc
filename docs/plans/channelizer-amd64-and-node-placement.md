@@ -130,6 +130,26 @@ And worth pasting in full, since they cannot be diffed from here: the live
 after templating, and any `kubectl logs --previous` output once the kubelet
 answers.
 
+Filed by infra as **BUG-2026-12-01-01** in `D:\src\infra
+docs/bugs/BUG-2026-12-01-01-sigproc-channelizer.md` (commit 8d611a5), which is the
+durable record to work from. Their note also records that the earlier pull
+failures on that node were transient node-side, so image auth is not worth
+investigating.
+
+Response to their three asks:
+
+* **(a) `terminationMessagePolicy: FallbackToLogsOnError`** - applied in
+  `deploy/channelizer-deployment.yaml` on the channelizer container. Cheap,
+  manifests-only, and it converts an opaque same-second exit into something the API
+  server can surface even when that node's kubelet will not serve logs.
+* **(b) multi-arch** - see the options above. arm64-only is not intended; the
+  scheduling pin is a workaround, not a design decision.
+* **(c) the startup contract** - `ENTRYPOINT ["/usr/local/bin/sigproc-channelizer"]`,
+  no `args` in the image or the Deployment, config path from `SIGPROC_CONFIG`
+  (`/etc/sigproc/config.toml`), `RUST_LOG=info`, uid 10001, `readOnlyRootFilesystem:
+  true`, no writable path needed at startup. So the reproduction is exactly:
+  `/usr/local/bin/sigproc-channelizer --config /etc/sigproc/config.toml`.
+
 ## Steps (option A)
 
 1. Remove `--platform=linux/arm64` from `channelizer/Dockerfile` (both stages) - or

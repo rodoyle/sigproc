@@ -39,6 +39,9 @@ spec:
         - name: sigproc
           image: ghcr.io/rodoyle/sigproc-capture:latest
           imagePullPolicy: Always
+          # Surface the first log lines in pod status when the container
+          # exits immediately, so a crash is diagnosable without node logs.
+          terminationMessagePolicy: FallbackToLogsOnError
           ports:
             - name: metrics
               containerPort: 9087

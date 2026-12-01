@@ -3,15 +3,20 @@
 #   sigproc-capture (B210) --VITA49/UDP--> sigproc-channelizer
 #      --VITA49/UDP--> NBFM demod
 #
-# This pod needs NO RF hardware: it reads a UDP stream and writes another. That is
-# what makes it schedulable anywhere, unlike the capture service, which is
-# pinned to the node with the B210 on its USB bus.
+# This pod needs NO RF hardware: it reads a UDP stream and writes another.
+# That is what makes it schedulable anywhere, unlike the capture service,
+# which is pinned to the node with the B210 on its USB bus.
 #
 # Architecture: the image is arm64 (the cluster's kaniko builder runs on arm64
 # nodes), so the node selector requires arm64. It also *prefers* not to share a
 # node with the capture service, which holds a real-time USB stream open —
 # single-core cost measured at ~1/15 of real time on an amd64 host, so a Pi 4
 # has headroom, but it should not compete with UHD for it.
+#
+# The arm64 pin is a build artifact, not a design choice: the Dockerfile and the
+# kaniko job both pin arm64, so no amd64 manifest is published and an amd64 node
+# dies at exec. See docs/plans/channelizer-amd64-and-node-placement.md and
+# infra BUG-2026-12-01-01.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -77,6 +82,11 @@ spec:
         - name: channelizer
           image: ghcr.io/rodoyle/sigproc-channelizer:latest
           imagePullPolicy: Always
+          # A startup failure here exits in the same second, and on a node whose
+          # kubelet is intermittently unreachable `kubectl logs` cannot be used.
+          # This puts the first log lines (including anyhow's "Error: ...") into
+          # pod status, which the API server can always serve.
+          terminationMessagePolicy: FallbackToLogsOnError
           env:
             - name: RUST_LOG
               value: info

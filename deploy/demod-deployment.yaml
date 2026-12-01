@@ -40,6 +40,9 @@ spec:
         - name: demod
           image: ghcr.io/rodoyle/sigproc-demod@sha256:c5b918f27501ad93fbff27bb5c67a71777af951631bc8f3317e386892a6ecdbf
           imagePullPolicy: Always
+          # Surface the first log lines in pod status when the container
+          # exits immediately, so a crash is diagnosable without node logs.
+          terminationMessagePolicy: FallbackToLogsOnError
           envFrom:
             - configMapRef:
                 name: sigproc-demod-config

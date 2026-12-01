@@ -162,6 +162,15 @@ document.
   not merely deferred - see Decision 5.
 
 A wider survey (e.g. 400-700 MHz) is explicitly **not** step 4 or 5: it needs a
+
+**Direction set 2026-12-01 (operator): capture moves toward dropping unicast.**
+The channelizer and the waterfall consumer are to consume the multicast group,
+pending remaining topology issues. Consequences recorded in
+`docs/plans/unicast-retirement.md`: every consumer then needs `hostNetwork` (or a
+routed multicast path that does not exist), so this pushes *toward* host
+networking while Decision 5 pushes away from it; the channelizer is a ClusterIP pod
+that cannot join the LAN group today; and the wired duplicate means a consumer must
+dedupe. It halves the sender's egress, which matters for the rate question.
 moving RF centre with per-dwell capture, which is a different mechanism. See
 `docs/plans/survey-modes-and-orchestration.md`.
 ## Non-goals for now

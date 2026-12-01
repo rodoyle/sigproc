@@ -1,0 +1,27 @@
+---
+# yamllint configuration for this repository's Kubernetes/CI manifests.
+#
+# Why this file exists: the default yamllint rules fight two things these
+# manifests legitimately do, and the fix belongs in config rather than in the
+# manifests themselves.
+extends: default
+
+rules:
+  # Pinned image references cannot be wrapped: a digest is
+  # ghcr.io/<owner>/<image>:<tag>@sha256:<64 hex>, which is 118 characters on its
+  # own. The longest legitimate line in deploy/ and deploy/gha/ is 154 (kaniko
+  # args). Raising the limit keeps digests pinned, which is the property that
+  # actually matters.
+  line-length:
+    max: 160
+    level: error
+
+  # Every manifest here is a single YAML document, usually preceded by a comment
+  # block. None of the 20+ files in deploy/ uses a `---` start marker, so
+  # requiring one would be a style change across the whole directory rather than
+  # a fix.
+  document-start: disable
+
+ignore: |
+  target/
+  .pi-glla/
