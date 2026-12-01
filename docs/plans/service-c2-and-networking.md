@@ -118,6 +118,22 @@ Recorded so it is not mistaken for current behaviour:
   host-network pod, and so control and data can be separated cleanly.
 
 These are future work. The current deployment remains host-network with
+
+**Revised 2026-12-01 — the CNI half of this is now suspect, not just deferred.**
+Infra reports that the Raspberry Pi does not support BTF, which Cilium's eBPF
+datapath (and Multus-adjacent tooling, and netobserv) lean on heavily. If that
+holds, the migration sketched here is not a configuration exercise on this
+hardware; it needs a different dataplane or different hardware. Two further
+points sharpen the cost/benefit:
+
+* If `sigproc-capture` already dominates rpi-four-2, and only one workload is
+  meant to run there, the value of abstracting the network away from that host is
+  much smaller than the migration's complexity.
+* The measured duplicate-frame problem is an L2 path property (see
+  `unicast-retirement.md`), which no CNI migration removes on its own.
+
+Nothing here is authorised or scheduled; it is recorded so the next planning
+pass starts from the hardware constraint rather than the diagram.
 `Recreate` and a single B210 owner; no CNI migration is authorized by this
 document.
 
@@ -130,6 +146,24 @@ document.
 5. Implement Channelizer HTTP C2 for state and runtime channel movement; run the full native-Windows 140–150 MHz sweep, record each applied readback/observation and restore the original state.
 6. Implement/deploy NBFM Demod for the 12.5 kHz-class channel and its HTTP C2 lifecycle operations.
 7. Later, plan and migrate from hostNetwork to normal Kubernetes networking with Cilium and a UDP gateway; preserve a rollback to the proven LAN path.
+
+**Revision 2026-12-01 — steps 4-6 are re-scoped and step 7 is in doubt.**
+
+* Step 4's premise ("fix a wideband RF capture spanning 140-150 MHz") is confirmed
+  as one dwell, but the transport arithmetic (see
+  `docs/plans/capture-throughput-benchmark.md`) makes the rate a measured
+  question rather than a given: 10 MS/s needs ~338 Mb/s of a GbE that has been
+  dropping at 8 MB/s, and 50 MS/s cannot fit on 1 GbE at sc16 at all.
+* Step 5 (the full native-Windows sweep) is blocked on the channelizer's Service
+  exposure, an authorisation decision for an unauthenticated mutation endpoint,
+  and a node that was not healthy enough to run it. See
+  `docs/plans/live-sweep-run.md` for the recorded blockers.
+* Step 7's CNI migration is now doubted on hardware grounds (no BTF on the Pi),
+  not merely deferred - see Decision 5.
+
+A wider survey (e.g. 400-700 MHz) is explicitly **not** step 4 or 5: it needs a
+moving RF centre with per-dwell capture, which is a different mechanism. See
+`docs/plans/survey-modes-and-orchestration.md`.
 ## Non-goals for now
 
 - No second UHD owner, no rolling update that could surge two collectors.

@@ -137,6 +137,14 @@ sigproc-sweep --channelizer-c2 10.42.0.169:8080 \
 
 ## Known limitations
 
+**Status 2026-12-01: the live run was cancelled before it started,** because the
+channelizer pod could not start and its C2 port is not exposed to the LAN. The
+controller itself is unchanged and its tests still pass; the run's blockers and
+what was learned are recorded in `docs/plans/live-sweep-run.md`. Note also that
+140-150 MHz is a *single* dwell at 10 MS/s: this controller walks channels inside
+one capture, and is not a wideband survey - see
+`docs/plans/survey-modes-and-orchestration.md`.
+
 - **The channelizer's `POST /config` has no authentication today.** The controller
   sends `--channelizer-token` if one is configured, but the service does not check
   it yet. The design's non-goal ("no unauthenticated mutation endpoint") therefore

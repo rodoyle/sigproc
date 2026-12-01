@@ -282,6 +282,16 @@ construction.
 
 ## Evidence log
 
+Cross-references added 2026-12-01:
+
+* The transport ceiling that bounds any of this is unmeasured; see
+  `docs/plans/capture-throughput-benchmark.md`. The consumer already drops at
+  2 MS/s with a 425,984 B socket buffer, so "multicast works" today means
+  "multicast works at 8 MB/s".
+* The duplicate-frame blocker below is an L2 path property and is not removed by
+  the CNI migration sketched in `service-c2-and-networking.md`; that migration is
+  itself now doubted on this hardware (no BTF on the Pi).
+
 **2026-11-25, consumer uptime 886 s, image `ghcr.io/rodoyle/waterfall`
 sha256:0b3867bb (commit 3fc93e2):**
 
