@@ -112,10 +112,13 @@ actually receives.
   type-4 packets, so replay is honest without a push endpoint.
 
 Decoding detail worth recording because it caused a false alarm: capture's context
-reports `frequency_hz = 914999999.999999`, because UHD returns the *actual* LO
-frequency, not the requested one. Display rounds to integer hertz; the raw value
-must remain available in logs so a genuine LO offset is not hidden. See
-`integer-hertz-convention.md`.
+reports `frequency_hz = 914999999.999999`, and the cause is that UHD represents
+frequencies as `double` while the LO tunes in finite steps. The authoritative values
+come from the tune itself (`tune_result_t`: `actual_rf_freq` plus `actual_dsp_freq`,
+the pair the UHD tools print as "Actual TX Freq"), which capture currently discards in
+favour of a fresh `get_rx_frequency` - so the DSP half of the tune is lost. Display
+rounds to integer hertz; the separate RF and DSP values stay available so a real
+quantisation step is not hidden. See `integer-hertz-convention.md`.
 
 ## Decision 5 — a triggered recorder is how the corpus gets built
 

@@ -17,9 +17,14 @@ Concretely: `915_000_000`, never `915.0`, never `914999999.999999`, never "915 M
 ## Why this keeps coming up
 
 Capture's context packet reports `frequency_hz = 914999999.999999` for a receiver
-configured at exactly `915_000_000`. That is not a formatting bug - UHD returns the
-**actual** LO frequency the synthesizer achieved, and the PLL lands a hair below the
-request. The noise then leaks everywhere a float is printed or compared:
+configured at exactly `915_000_000`. The cause is arithmetic, not a wandering analog
+oscillator: UHD represents frequencies as `double`, while the physical local
+oscillator tunes in finite steps, so the achieved value lands on a step and then
+gets carried through floating-point maths. The authoritative answer is the one UHD
+returns from the tune itself - `set_rx_frequency()` yields a `tune_result_t`
+carrying `actual_rf_freq` and `actual_dsp_freq`, the pair the UHD example tools
+print as "Actual TX Freq". Those are the values a frequency identity should be
+built from, and rounding them to whole hertz is exact rather than lossy.
 
 * equality tests become "within 1 Hz", which quietly hides a real 1 Hz error;
 * logs and CLI output read `914.999999999999 MHz`, which buries the signal;
@@ -28,11 +33,13 @@ request. The noise then leaks everywhere a float is printed or compared:
 
 ## Is there a problem making it happen? Mostly no, with three real caveats
 
-1. **The UHD readback is genuinely fractional.** Rounding is correct for display and
-   for any exchange, but the raw value must stay observable - otherwise a 40 Hz LO
-   error (a real hardware fault) becomes indistinguishable from rounding. Keep the
-   requested integer and the actual value as separate facts, and log when they
-   differ by a whole hertz or more.
+1. **Three numbers, not one.** What we requested, what the LO actually reached
+   (`actual_rf_freq`), and what UHD shifted digitally (`actual_dsp_freq`) are
+   different facts, and the effective centre is `actual_rf_freq + actual_dsp_freq`.
+   We currently discard the `tune_result_t` and report a fresh `get_rx_frequency`,
+   which loses the DSP split entirely - see "Required fix in capture" below. Round
+   each value for display, but keep them separate: a real step-quantisation error
+   must stay distinguishable from a rounding artefact.
 2. **The VRT wire field is fractional by design.** VITA 49.2 carries RF frequency as
    a fixed-point value (we encode with a 20-bit fraction), and external tools
    (SoapyVITA49, CubicSDR, SigDigger) will send fractional values. Decode must accept
@@ -63,6 +70,32 @@ move in one commit; and channelizer offsets are **signed**, so `offset_hz` must 
 | `test/vrt_lan_control.py:49-50` | `DEMO_FREQUENCY_MHZ = 145.310`, `--frequency-mhz` | `--frequency-hz 145_310_000` |
 | `test/vrt_set_rate.py` | positional `rate` float | `--rate-hz` integer (if rate is an identity) |
 | `test/vrt_listener.py` output | prints `frequency_hz` as float | print rounded integer, keep raw in verbose |
+
+## Required fix in capture (a real bug, not a style point)
+
+Capture discards the tune result and then re-reads a bare double:
+
+* `capture/src/capture.rs:63` calls `set_rx_frequency(&TuneRequest::with_frequency(...), 0)?`
+  and throws away the returned `TuneResult`.
+* `capture/src/capture.rs:69` then uses `get_rx_frequency(0)?` as "the actual frequency".
+* `capture/src/uhd_control.rs:23` repeats the discard for live retunes, and
+  `capture/src/uhd_control.rs:9` again reports `get_rx_frequency(0)?` as the applied state.
+
+The crate already gives us what we need: `uhd` 0.4's `set_rx_frequency` returns
+`Result<TuneResult>`, and `TuneResult::actual_rf_freq()` / `actual_dsp_freq()` expose
+exactly the pair the UHD example tools print. Discarding it means:
+
+* **the DSP component is lost**, so if UHD implements part of a request digitally the
+  reported centre is simply wrong for anyone mapping channel offsets to absolute
+  frequencies - the mistake the earlier sweep work was most worried about;
+* the reported value is a fresh double rather than the quantised result of this
+  specific tune, so it cannot be compared against what was requested.
+
+Fix shape: keep the `TuneResult` from every set, report `actual_rf_hz` and
+`actual_dsp_hz` separately (integers after rounding), derive the effective centre as
+their sum, and warn when `actual_rf_hz != requested_hz` after rounding - that is
+hardware step quantisation, which is real information and must not be silently
+absorbed.
 
 ## Rounding rule
 
