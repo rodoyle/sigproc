@@ -80,6 +80,56 @@ same treatment).
 4. **Whether the channelizer follows or replaces the survey's dwell logic** - open
    question 5 in `survey-modes-and-orchestration.md`.
 
+## Confirmed 2026-12-01: two independent failures, only one of them is arch
+
+Infra ran the image on a healthy amd64 node and got, verbatim:
+
+    exec /usr/local/bin/sigproc-channelizer: exec format error
+
+That is definitive for the arch question: there is no amd64 manifest, so a pull
+succeeds and the container dies at exec. It also means an amd64-only image is the
+right first step *even if* the channelizer stays on arm64 otherwise, because it is
+what makes a healthy repro possible at all.
+
+On `rpi-four-2` (correct arch) it does something different: it starts and exits
+with code 1 **in the same second** (`startedAt == finishedAt`), restart count
+climbing, no termination message. That is a startup failure, not an arch failure,
+and it is not yet diagnosed: the kubelet on `.55` answers `:10250` with 502 through
+the API server intermittently, and the container leaves no message.
+
+What has been ruled out, by running the deployed config through this repo's binary:
+
+* **Not a config rejection.** Extracting `config.toml` from
+  `deploy/channelizer-configmap.yaml` and running
+  `sigproc-channelizer --config <it> --dry-run` resolves the full channel plan
+  (input 2 MS/s, offset 200 kHz, output 50 kS/s, decimation 40, two stages) and
+  exits 0.
+* **Not the forwarding destination failing to resolve.** The deployed host
+  `vita49-demod.default.svc.cluster.local` does not resolve off-cluster either, and
+  the binary logs a warning and keeps going: "does not resolve yet; capture will
+  continue and forwarding will begin automatically once it resolves".
+* **Not a bind conflict in isolation.** A normal start binds metrics 8080, C2
+  4820 and the VITA49 input 4810 with no error and then waits.
+
+So the failure is environmental or specific to the live object, not to the code
+path we can exercise: most likely the live ConfigMap differs from the repo's, or
+the pod's environment (user 10001, mounts, args) breaks something the local run
+cannot see.
+
+What infra can run to capture stderr (entrypoint is `ENTRYPOINT
+["/usr/local/bin/sigproc-channelizer"]`, user 10001, no args in the image):
+
+    # 1. Safe, read-only: does the config even resolve on that host?
+    /usr/local/bin/sigproc-channelizer --config /etc/sigproc/config.toml --dry-run
+
+    # 2. The real start, capturing stderr and the exit code:
+    /usr/local/bin/sigproc-channelizer --config /etc/sigproc/config.toml; echo "exit=$?"
+
+And worth pasting in full, since they cannot be diffed from here: the live
+`sigproc-channelizer-config` ConfigMap, the pod's `command`/`args`/`securityContext`
+after templating, and any `kubectl logs --previous` output once the kubelet
+answers.
+
 ## Steps (option A)
 
 1. Remove `--platform=linux/arm64` from `channelizer/Dockerfile` (both stages) - or

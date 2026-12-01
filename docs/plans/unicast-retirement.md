@@ -68,6 +68,36 @@ All of these are measurable. None of them is a judgement call.
 
 ## Open blocker (do not retire until resolved)
 
+### Correction 2026-12-01: two of the "copies" are by design
+
+The counters above conflate two different phenomena, and the distinction matters
+for deciding what to fix.
+
+Capture exposes two send counters, and on 2026-12-01 they were **identical**:
+
+```text
+sigproc_capture_primary_packets_sent_total    1,274,933   (unicast)
+sigproc_capture_multicast_packets_sent_total  1,274,933   (multicast)
+```
+
+Each datagram is sent twice on purpose - once to the unicast waterfall
+destination, once to the group - and infra measured `eth0` transmit at exactly
+2 x the stream rate (~16.4 MB/s for an ~8.2 MB/s stream) with `wlan0` idle. So:
+
+* The **consumer's** 2.89 copies/packet is mostly the intended additive dual path
+  (two sockets, which is why two source ports appear), not a fault. The
+  "2.89 copies" figure should not be read as "the network duplicates our data".
+* The **wired LAN receiver's 1.9999 copies/packet on the multicast group** is
+  still unexplained by the application: the multicast counter is 1x, so a group
+  receiver should see one copy. That is the real anomaly, and the Wi-Fi receiver
+  seeing 1.0 remains the discriminator that puts it on the wired L2 path.
+
+Decisive test to separate them, cheap and read-only: capture on the sender's own
+interface (or count `multicast_packets_sent_total` against a group receiver's
+count over the same window). If the sender emits 1x and the wired receiver counts
+2x, it is the L2 path; if a sniffer on the sender shows the frame leaving twice
+from the same socket, it is the send path.
+
 Measured 2026-11-25 at 886 s consumer uptime:
 
 ```text

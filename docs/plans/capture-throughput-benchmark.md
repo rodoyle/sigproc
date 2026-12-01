@@ -56,6 +56,34 @@ confirming with the infra agent against the actual board revision before any
 transport conclusion is drawn from it. If they *do* share a lane, the ceiling is
 lower than the GbE arithmetic suggests.
 
+## Measured 2026-12-01 (infra, cadvisor over a 6 h window)
+
+The link is **not** the current bottleneck, and the number explains itself:
+
+| Metric | Value | Reading |
+| --- | --- | --- |
+| `eth0` transmit peak | 16.4 MB/s (~131 Mbit/s) | exactly 2 x the 8.2 MB/s stream |
+| `eth0` receive peak | 8.5 kB/s | nothing inbound |
+| `wlan0` transmit peak | 3.1 B/s | the wireless NIC carries nothing |
+| CPU peak | 1.1 of 4 cores | at 2 MS/s |
+| Capture `/metrics` | `primary_packets_sent_total` = `multicast_packets_sent_total` = 1,274,933 | each datagram is sent **twice: once unicast, once multicast** |
+
+So ~131 Mbit/s is 13% of gigabit, and it is 2 x the stream because capture
+forwards each datagram to both destinations by design (the additive dual-path
+documented in `unicast-retirement.md`). Nothing about the current behaviour
+requires an L2 copier to explain the byte rate.
+
+Consequences for the rate question:
+
+* 10 MS/s on the **current dual path** is ~655 Mbit/s of a 1 Gbit link - nominally
+  possible, but it leaves almost nothing for anything else, and the Pi is already
+  at 1.1 of 4 cores at 2 MS/s.
+* 10 MS/s with the **unicast path retired** is ~328 Mbit/s, which is the same
+  stream for half the link cost. That is an argument for retiring unicast purely
+  on capacity grounds, independent of any duplicate-frame argument.
+* Neither figure is safe to assume: both want a dedicated test window on a stable
+  node, which is exactly what was unavailable on 2026-12-01.
+
 ## What to measure, in order
 
 1. **Send-path ceiling.** How fast capture can emit datagrams at all: a loopback
